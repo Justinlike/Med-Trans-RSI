@@ -1,0 +1,9 @@
+{
+  "seed": 1337,
+  "rounds": 10,
+  "baseline": {"method": "heun", "steps": 50},
+  "methods": ["euler", "heun"],
+  "steps": [5, 10, 15, 20, 25, 30, 35, 40, 45, 50],
+  "max_psnr_drop": 0.2,
+  "max_ssim_drop": 0.005
+}
