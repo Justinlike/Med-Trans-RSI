@@ -14,7 +14,7 @@ def save(path, obj):
     path.write_text(json.dumps(obj, indent=2, allow_nan=False) + "\n")
 
 
-def run(cfg, output, policy, evaluate):
+def run(cfg, output, policy, evaluate, *, initial=None):
     rng = random.Random(cfg["seed"])
     space = [dict(method=m, steps=s) for m in cfg["methods"] for s in cfg["steps"]]
     if (cfg["baseline"] not in space or any(p["method"] not in ("heun", "euler")
@@ -22,10 +22,18 @@ def run(cfg, output, policy, evaluate):
             or cfg["rounds"] < 1 or any(not math.isfinite(cfg[k]) or cfg[k] < 0
             for k in ("max_psnr_drop", "max_ssim_drop"))):
         raise ValueError("Invalid search space, baseline, budget or tolerance")
+    if initial is not None and (policy != "adaptive" or initial not in space
+                                or initial == cfg["baseline"]):
+        raise ValueError("Expected a non-baseline, in-grid adaptive warm start")
     history = []
     best = None
     for i in range(cfg["rounds"] + 1):
-        p, reason = propose(space, history, rng, policy) if i else (cfg["baseline"], "baseline")
+        if i == 0:
+            p, reason = cfg["baseline"], "baseline"
+        elif i == 1 and initial is not None:
+            p, reason = initial, "re-evaluate previous task winner"
+        else:
+            p, reason = propose(space, history, rng, policy)
         if p is None:
             break
         folder = output / f"round_{i:03d}"
