@@ -7,7 +7,7 @@ def nfe(p):
     return p["steps"] if p["method"] == "euler" else 2 * p["steps"] - 1
 
 
-def propose(space, history, rng, policy):
+def propose(space, history, rng, policy, *, rule=None):
     remaining = [p for p in space if all(p != h["params"] for h in history)]
     if not remaining:
         return None, "exhausted"
@@ -24,9 +24,16 @@ def propose(space, history, rng, policy):
                    [max(p["steps"] for p in space) + 1])
         choices = [p for p in remaining if p["method"] == method and low < p["steps"] < high]
         if choices:
-            mid = (low + high) / 2
+            # Zero offsets reproduce the original midpoint and method priority.
+            e, h, bias = rule or (0, 0, 0)
+            q = (5 + (e if method == "euler" else h)) / 10
+            mid = low + (high - low) * q
             p = min(choices, key=lambda x: abs(x["steps"] - mid))
-            options.append((len(trials), nfe(p), method, p, f"{method}: probe ({low}, {high})"))
+            priority = len(trials) + (bias / 2 if method == "heun" else 0)
+            reason = f"{method}: probe ({low}, {high})"
+            if rule:
+                reason += f" q={q}, priority={priority}"
+            options.append((priority, nfe(p), method, p, reason))
     if options:
         return min(options)[-2:]
     return rng.choice(remaining), "check unexplored points outside estimated boundaries"

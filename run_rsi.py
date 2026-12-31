@@ -14,7 +14,7 @@ def save(path, obj):
     path.write_text(json.dumps(obj, indent=2, allow_nan=False) + "\n")
 
 
-def run(cfg, output, policy, evaluate, *, initial=None):
+def run(cfg, output, policy, evaluate, *, initial=None, rule=None, trace=None):
     rng = random.Random(cfg["seed"])
     space = [dict(method=m, steps=s) for m in cfg["methods"] for s in cfg["steps"]]
     if (cfg["baseline"] not in space or any(p["method"] not in ("heun", "euler")
@@ -33,13 +33,16 @@ def run(cfg, output, policy, evaluate, *, initial=None):
         elif i == 1 and initial is not None:
             p, reason = initial, "re-evaluate previous task winner"
         else:
-            p, reason = propose(space, history, rng, policy)
+            p, reason = propose(space, history, rng, policy, rule=rule)
         if p is None:
             break
-        folder = output / f"round_{i:03d}"
-        folder.mkdir()
+        folder = None
+        if output is not None:
+            folder = output / f"round_{i:03d}"
+            folder.mkdir()
         row = dict(round=i, params=p, reason=reason, nfe=nfe(p), accepted=False)
-        save(folder / "proposal.json", row)
+        if folder is not None:
+            save(folder / "proposal.json", row)
         try:
             scores = evaluate(p, folder)
             if not all(math.isfinite(scores[k]) for k in ("psnr", "ssim")):
@@ -56,12 +59,16 @@ def run(cfg, output, policy, evaluate, *, initial=None):
             row["error"] = str(exc)
         row["best_round"] = best["round"] if best else None
         history.append(row)
-        with (output / "history.jsonl").open("a") as f:
-            print(json.dumps(row, allow_nan=False), file=f)
-        print(row, flush=True)
+        if output is not None:
+            with (output / "history.jsonl").open("a") as f:
+                print(json.dumps(row, allow_nan=False), file=f)
+            print(row, flush=True)
+        if trace is not None:
+            trace.append(row)
         if best is None:
             raise RuntimeError("Baseline failed. Inspect round_000 and history.jsonl")
-        save(output / "best.json", best)
+        if output is not None:
+            save(output / "best.json", best)
     if not any("scores" in h for h in history[1:]):
         raise RuntimeError("No successful candidate evaluation")
     return best
